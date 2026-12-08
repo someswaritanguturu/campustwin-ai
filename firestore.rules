@@ -1,0 +1,364 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // GLOBAL AUTHENTICATION, IDENTITY & SCHEMA HELPERS
+    // =========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isAuthenticated() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'someswaritanguturu@gmail.com' ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN'
+        )
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNum(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidVec3(val) {
+      return val is list &&
+        val.size() == 3 &&
+        (val[0] is int || val[0] is float) &&
+        (val[1] is int || val[1] is float) &&
+        (val[2] is int || val[2] is float);
+    }
+
+    function ownsCampus(campusId) {
+      return isValidId(campusId) &&
+        exists(/databases/$(database)/documents/campuses/$(campusId)) &&
+        get(/databases/$(database)/documents/campuses/$(campusId)).data.ownerId == request.auth.uid;
+    }
+
+    // =========================================================================
+    // ENTITY VALIDATORS
+    // =========================================================================
+
+    function isValidUserCreate(userId) {
+      let d = request.resource.data;
+      return isValidId(userId) &&
+        d.keys().hasAll(['uid', 'email', 'name', 'avatar', 'role', 'defaultCampusId', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly(['uid', 'email', 'name', 'avatar', 'role', 'defaultCampusId', 'createdAt', 'updatedAt']) &&
+        d.uid == request.auth.uid &&
+        d.uid == userId &&
+        isValidStr(d.email, 3, 200) &&
+        isValidStr(d.name, 1, 100) &&
+        isValidStr(d.avatar, 0, 500) &&
+        d.role in ['FACILITY_MANAGER', 'ANALYST', 'VIEWER'] &&
+        d.defaultCampusId is string && d.defaultCampusId.size() <= 128 &&
+        d.createdAt == request.time &&
+        d.updatedAt == request.time;
+    }
+
+    function isValidCampus(d) {
+      return d.keys().hasAll([
+          'ownerId', 'collegeName', 'collegeCode', 'city',
+          'electricityTariffInr', 'co2FactorKgPerKwh', 'solarCapacityKw',
+          'studentPopulation', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'ownerId', 'collegeName', 'collegeCode', 'city',
+          'electricityTariffInr', 'co2FactorKgPerKwh', 'solarCapacityKw',
+          'studentPopulation', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(d.ownerId) &&
+        isValidStr(d.collegeName, 2, 120) &&
+        isValidStr(d.collegeCode, 1, 24) &&
+        isValidStr(d.city, 1, 80) &&
+        isNum(d.electricityTariffInr, 0, 100) &&
+        isNum(d.co2FactorKgPerKwh, 0, 5) &&
+        isNum(d.solarCapacityKw, 0, 50000) &&
+        isNum(d.studentPopulation, 0, 250000);
+    }
+
+    function isValidBuilding(d) {
+      return d.keys().hasAll([
+          'campusId', 'ownerId', 'name', 'code', 'type', 'floorsCount', 'totalRooms',
+          'capacity', 'currentOccupancy', 'energyConsumptionKwh', 'temperatureCelsius',
+          'co2Ppm', 'status', 'position', 'size', 'color', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'campusId', 'ownerId', 'name', 'code', 'type', 'floorsCount', 'totalRooms',
+          'capacity', 'currentOccupancy', 'energyConsumptionKwh', 'temperatureCelsius',
+          'co2Ppm', 'status', 'position', 'size', 'color', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(d.campusId) &&
+        isValidId(d.ownerId) &&
+        isValidStr(d.name, 1, 100) &&
+        isValidStr(d.code, 1, 20) &&
+        isValidStr(d.type, 1, 60) &&
+        isNum(d.floorsCount, 1, 50) &&
+        isNum(d.totalRooms, 0, 1000) &&
+        isNum(d.capacity, 1, 50000) &&
+        isNum(d.currentOccupancy, 0, 50000) &&
+        isNum(d.energyConsumptionKwh, 0, 50000) &&
+        isNum(d.temperatureCelsius, -20, 60) &&
+        isNum(d.co2Ppm, 200, 10000) &&
+        d.status in ['normal', 'high_occupancy', 'energy_alert', 'maintenance_risk', 'critical'] &&
+        isValidVec3(d.position) &&
+        isValidVec3(d.size) &&
+        isValidStr(d.color, 3, 20);
+    }
+
+    function isValidRoom(d) {
+      return d.keys().hasAll([
+          'campusId', 'ownerId', 'buildingId', 'floor', 'roomNumber', 'name', 'type',
+          'capacity', 'currentOccupancy', 'temperature', 'humidity', 'lightLevelLux',
+          'co2Level', 'energyUsageKw', 'equipmentStatus', 'currentActivity',
+          'predictedOccupancyNextHour', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'campusId', 'ownerId', 'buildingId', 'floor', 'roomNumber', 'name', 'type',
+          'capacity', 'currentOccupancy', 'temperature', 'humidity', 'lightLevelLux',
+          'co2Level', 'energyUsageKw', 'equipmentStatus', 'currentActivity',
+          'predictedOccupancyNextHour', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(d.campusId) &&
+        isValidId(d.ownerId) &&
+        isValidId(d.buildingId) &&
+        isNum(d.floor, 1, 50) &&
+        isValidStr(d.roomNumber, 1, 24) &&
+        isValidStr(d.name, 1, 100) &&
+        d.type in ['classroom', 'lab', 'lecture_hall', 'office', 'cafeteria_hall', 'study_area', 'auditorium_hall'] &&
+        isNum(d.capacity, 1, 10000) &&
+        isNum(d.currentOccupancy, 0, 10000) &&
+        isNum(d.temperature, -20, 60) &&
+        isNum(d.humidity, 0, 100) &&
+        isNum(d.lightLevelLux, 0, 100000) &&
+        isNum(d.co2Level, 200, 10000) &&
+        isNum(d.energyUsageKw, 0, 10000) &&
+        d.equipmentStatus in ['optimal', 'warning', 'fault'] &&
+        isValidStr(d.currentActivity, 0, 120) &&
+        isNum(d.predictedOccupancyNextHour, 0, 10000);
+    }
+
+    function isValidEquipment(d) {
+      return d.keys().hasAll([
+          'campusId', 'ownerId', 'name', 'buildingId', 'location', 'type', 'installDate',
+          'runtimeHours', 'healthScore', 'failureRiskPercent', 'lastMaintenance',
+          'nextScheduledMaintenance', 'temperature', 'vibrationMmS', 'powerKw',
+          'status', 'recommendedAction', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'campusId', 'ownerId', 'name', 'buildingId', 'location', 'type', 'installDate',
+          'runtimeHours', 'healthScore', 'failureRiskPercent', 'lastMaintenance',
+          'nextScheduledMaintenance', 'temperature', 'vibrationMmS', 'powerKw',
+          'status', 'recommendedAction', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(d.campusId) &&
+        isValidId(d.ownerId) &&
+        isValidId(d.buildingId) &&
+        isValidStr(d.name, 1, 100) &&
+        isValidStr(d.location, 1, 100) &&
+        d.type in ['HVAC_Chiller', 'Air_Handler', 'Elevator', 'Solar_Inverter', 'Water_Pump', 'Server_CRAC', 'Backup_Generator'] &&
+        isValidStr(d.installDate, 1, 30) &&
+        isNum(d.runtimeHours, 0, 500000) &&
+        isNum(d.healthScore, 0, 100) &&
+        isNum(d.failureRiskPercent, 0, 100) &&
+        isValidStr(d.lastMaintenance, 0, 30) &&
+        isValidStr(d.nextScheduledMaintenance, 0, 30) &&
+        isNum(d.temperature, -20, 200) &&
+        isNum(d.vibrationMmS, 0, 100) &&
+        isNum(d.powerKw, 0, 20000) &&
+        d.status in ['healthy', 'at_risk', 'critical', 'serviced'] &&
+        isValidStr(d.recommendedAction, 0, 300);
+    }
+
+    function isValidAlert(d) {
+      return d.keys().hasAll([
+          'campusId', 'ownerId', 'buildingId', 'roomId', 'title', 'severity', 'status',
+          'timestamp', 'metric', 'observedValue', 'expectedValue', 'cause',
+          'recommendedAction', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'campusId', 'ownerId', 'buildingId', 'roomId', 'title', 'severity', 'status',
+          'timestamp', 'metric', 'observedValue', 'expectedValue', 'cause',
+          'recommendedAction', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(d.campusId) &&
+        isValidId(d.ownerId) &&
+        isValidId(d.buildingId) &&
+        isValidStr(d.roomId, 0, 128) &&
+        isValidStr(d.title, 1, 140) &&
+        d.severity in ['critical', 'high', 'medium', 'low'] &&
+        d.status in ['active', 'investigating', 'resolved'] &&
+        isValidStr(d.timestamp, 1, 60) &&
+        isValidStr(d.metric, 1, 60) &&
+        isValidStr(d.observedValue, 1, 60) &&
+        isValidStr(d.expectedValue, 1, 60) &&
+        isValidStr(d.cause, 0, 400) &&
+        isValidStr(d.recommendedAction, 0, 400);
+    }
+
+    // =========================================================================
+    // COLLECTIONS
+    // =========================================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isOwner(userId) && isValidUserCreate(userId);
+      allow update: if isVerified() && isOwner(userId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'avatar', 'defaultCampusId', 'updatedAt']) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.email == resource.data.email &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidStr(request.resource.data.name, 1, 100) &&
+        isValidStr(request.resource.data.avatar, 0, 500) &&
+        request.resource.data.defaultCampusId is string &&
+        request.resource.data.defaultCampusId.size() <= 128 &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    match /campuses/{campusId} {
+      allow get: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow list: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(campusId) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        isValidCampus(request.resource.data);
+      allow update: if isVerified() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'collegeName', 'collegeCode', 'city', 'electricityTariffInr',
+          'co2FactorKgPerKwh', 'solarCapacityKw', 'studentPopulation', 'updatedAt'
+        ]) &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        isValidCampus(request.resource.data);
+      allow delete: if isVerified() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /buildings/{buildingId} {
+      allow get: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow list: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(buildingId) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        ownsCampus(request.resource.data.campusId) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        isValidBuilding(request.resource.data);
+      allow update: if isVerified() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'code', 'type', 'floorsCount', 'totalRooms', 'capacity',
+          'currentOccupancy', 'energyConsumptionKwh', 'temperatureCelsius',
+          'co2Ppm', 'status', 'position', 'size', 'color', 'updatedAt'
+        ]) &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.campusId == resource.data.campusId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        isValidBuilding(request.resource.data);
+      allow delete: if isVerified() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow list: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(roomId) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        ownsCampus(request.resource.data.campusId) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        isValidRoom(request.resource.data);
+      allow update: if isVerified() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'buildingId', 'floor', 'roomNumber', 'name', 'type', 'capacity',
+          'currentOccupancy', 'temperature', 'humidity', 'lightLevelLux',
+          'co2Level', 'energyUsageKw', 'equipmentStatus', 'currentActivity',
+          'predictedOccupancyNextHour', 'updatedAt'
+        ]) &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.campusId == resource.data.campusId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        isValidRoom(request.resource.data);
+      allow delete: if isVerified() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /equipment/{equipmentId} {
+      allow get: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow list: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(equipmentId) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        ownsCampus(request.resource.data.campusId) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        isValidEquipment(request.resource.data);
+      allow update: if isVerified() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'buildingId', 'location', 'type', 'installDate', 'runtimeHours',
+          'healthScore', 'failureRiskPercent', 'lastMaintenance',
+          'nextScheduledMaintenance', 'temperature', 'vibrationMmS', 'powerKw',
+          'status', 'recommendedAction', 'updatedAt'
+        ]) &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.campusId == resource.data.campusId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        isValidEquipment(request.resource.data);
+      allow delete: if isVerified() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /alerts/{alertId} {
+      allow get: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow list: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(alertId) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        ownsCampus(request.resource.data.campusId) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        isValidAlert(request.resource.data);
+      allow update: if isVerified() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'recommendedAction', 'updatedAt']) &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.campusId == resource.data.campusId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        isValidAlert(request.resource.data);
+      allow delete: if isVerified() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

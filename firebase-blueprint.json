@@ -1,0 +1,265 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated college operator or administrator account.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email", "description": "Verified account email" },
+        "name": { "type": "string", "description": "Display name" },
+        "avatar": { "type": "string", "description": "Profile avatar URL" },
+        "role": { "type": "string", "enum": ["ADMIN", "FACILITY_MANAGER", "ANALYST", "VIEWER"], "description": "User authorization role" },
+        "defaultCampusId": { "type": "string", "description": "Last selected campus document ID" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "role", "createdAt", "updatedAt"]
+    },
+    "Campus": {
+      "title": "Campus",
+      "description": "College campus profile and energy/carbon configuration.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner UID" },
+        "collegeName": { "type": "string", "description": "Full college or university name" },
+        "collegeCode": { "type": "string", "description": "Short campus code (e.g., MIT, IITB)" },
+        "city": { "type": "string", "description": "Campus city or location" },
+        "electricityTariffInr": { "type": "number", "description": "Electricity tariff per kWh in INR" },
+        "co2FactorKgPerKwh": { "type": "number", "description": "Grid CO2 emission factor in kg/kWh" },
+        "solarCapacityKw": { "type": "number", "description": "Installed rooftop solar capacity in kW" },
+        "studentPopulation": { "type": "number", "description": "Total enrolled student population" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "collegeName",
+        "collegeCode",
+        "city",
+        "electricityTariffInr",
+        "co2FactorKgPerKwh",
+        "solarCapacityKw",
+        "studentPopulation",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Building": {
+      "title": "Building",
+      "description": "Campus building or facility tracked in the 3D digital twin.",
+      "type": "object",
+      "properties": {
+        "campusId": { "type": "string", "description": "Parent campus ID" },
+        "ownerId": { "type": "string", "description": "Owner UID" },
+        "name": { "type": "string", "description": "Building name" },
+        "code": { "type": "string", "description": "Short building code" },
+        "type": { "type": "string", "description": "Facility category" },
+        "floorsCount": { "type": "number", "description": "Number of floors" },
+        "totalRooms": { "type": "number", "description": "Room count" },
+        "capacity": { "type": "number", "description": "Seating/occupancy capacity" },
+        "currentOccupancy": { "type": "number", "description": "Current occupancy count" },
+        "energyConsumptionKwh": { "type": "number", "description": "Current power draw in kW" },
+        "temperatureCelsius": { "type": "number", "description": "Indoor ambient temperature in C" },
+        "co2Ppm": { "type": "number", "description": "Indoor CO2 ppm" },
+        "status": {
+          "type": "string",
+          "enum": ["normal", "high_occupancy", "energy_alert", "maintenance_risk", "critical"]
+        },
+        "position": { "type": "array", "items": { "type": "number" }, "description": "3D coordinates [x, y, z]" },
+        "size": { "type": "array", "items": { "type": "number" }, "description": "3D dimensions [w, h, d]" },
+        "color": { "type": "string", "description": "Hex color code" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "campusId",
+        "ownerId",
+        "name",
+        "code",
+        "type",
+        "floorsCount",
+        "totalRooms",
+        "capacity",
+        "currentOccupancy",
+        "energyConsumptionKwh",
+        "temperatureCelsius",
+        "co2Ppm",
+        "status",
+        "position",
+        "size",
+        "color",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Classroom, lab, or hall inside a campus building.",
+      "type": "object",
+      "properties": {
+        "campusId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "buildingId": { "type": "string" },
+        "floor": { "type": "number" },
+        "roomNumber": { "type": "string" },
+        "name": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["classroom", "lab", "lecture_hall", "office", "cafeteria_hall", "study_area", "auditorium_hall"]
+        },
+        "capacity": { "type": "number" },
+        "currentOccupancy": { "type": "number" },
+        "temperature": { "type": "number" },
+        "humidity": { "type": "number" },
+        "lightLevelLux": { "type": "number" },
+        "co2Level": { "type": "number" },
+        "energyUsageKw": { "type": "number" },
+        "equipmentStatus": { "type": "string", "enum": ["optimal", "warning", "fault"] },
+        "currentActivity": { "type": "string" },
+        "predictedOccupancyNextHour": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "campusId",
+        "ownerId",
+        "buildingId",
+        "floor",
+        "roomNumber",
+        "name",
+        "type",
+        "capacity",
+        "currentOccupancy",
+        "temperature",
+        "humidity",
+        "lightLevelLux",
+        "co2Level",
+        "energyUsageKw",
+        "equipmentStatus",
+        "currentActivity",
+        "predictedOccupancyNextHour",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Equipment": {
+      "title": "Equipment",
+      "description": "Campus mechanical/electrical asset monitored for maintenance risk.",
+      "type": "object",
+      "properties": {
+        "campusId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "buildingId": { "type": "string" },
+        "location": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["HVAC_Chiller", "Air_Handler", "Elevator", "Solar_Inverter", "Water_Pump", "Server_CRAC", "Backup_Generator"]
+        },
+        "installDate": { "type": "string" },
+        "runtimeHours": { "type": "number" },
+        "healthScore": { "type": "number" },
+        "failureRiskPercent": { "type": "number" },
+        "lastMaintenance": { "type": "string" },
+        "nextScheduledMaintenance": { "type": "string" },
+        "temperature": { "type": "number" },
+        "vibrationMmS": { "type": "number" },
+        "powerKw": { "type": "number" },
+        "status": { "type": "string", "enum": ["healthy", "at_risk", "critical", "serviced"] },
+        "recommendedAction": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "campusId",
+        "ownerId",
+        "name",
+        "buildingId",
+        "location",
+        "type",
+        "installDate",
+        "runtimeHours",
+        "healthScore",
+        "failureRiskPercent",
+        "lastMaintenance",
+        "nextScheduledMaintenance",
+        "temperature",
+        "vibrationMmS",
+        "powerKw",
+        "status",
+        "recommendedAction",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Alert": {
+      "title": "Alert",
+      "description": "Operational or anomaly alert raised for a campus facility.",
+      "type": "object",
+      "properties": {
+        "campusId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "buildingId": { "type": "string" },
+        "roomId": { "type": "string" },
+        "title": { "type": "string" },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "status": { "type": "string", "enum": ["active", "investigating", "resolved"] },
+        "timestamp": { "type": "string" },
+        "metric": { "type": "string" },
+        "observedValue": { "type": "string" },
+        "expectedValue": { "type": "string" },
+        "cause": { "type": "string" },
+        "recommendedAction": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "campusId",
+        "ownerId",
+        "buildingId",
+        "roomId",
+        "title",
+        "severity",
+        "status",
+        "timestamp",
+        "metric",
+        "observedValue",
+        "expectedValue",
+        "cause",
+        "recommendedAction",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Authenticated user profiles with default campus selection"
+    },
+    "/campuses/{campusId}": {
+      "schema": { "$ref": "#/entities/Campus" },
+      "description": "College campuses created and managed by authenticated users"
+    },
+    "/buildings/{buildingId}": {
+      "schema": { "$ref": "#/entities/Building" },
+      "description": "Campus buildings scoped by campusId and ownerId"
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Rooms scoped by campusId, buildingId, and ownerId"
+    },
+    "/equipment/{equipmentId}": {
+      "schema": { "$ref": "#/entities/Equipment" },
+      "description": "Mechanical and energy assets scoped by campusId and ownerId"
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/Alert" },
+      "description": "Facility alerts scoped by campusId and ownerId"
+    }
+  }
+}

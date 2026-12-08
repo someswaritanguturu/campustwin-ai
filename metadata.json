@@ -1,0 +1,6 @@
+{
+  "name": "CampusTwin AI",
+  "description": "Intelligent Real-Time Digital Twin for Predictive, Sustainable Campus Management",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
